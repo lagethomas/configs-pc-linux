@@ -107,23 +107,105 @@ _ctl_run_module() {
     "mod_${mod}" "$@"
 }
 
+_ctl_describe() {
+    local item="${1:-}"
+    case "$item" in
+        ss)
+            cat <<EOF
+[Proxy] Shadowsocks (SOCKS5)
+
+Ações:
+  - on     : Instala shadowsocks-libev (se faltar), gera config.json e ativa proxy GNOME/KDE
+  - off    : Para o ss-local e desativa o proxy do sistema
+  - status : Mostra se o túnel está ativo e a porta local ($SS_LOCAL_PORT)
+EOF
+            ;;
+        remmina)
+            cat <<EOF
+[Backup] Perfis do Remmina (Flatpak ou nativo)
+
+Ações:
+  - backup  : Compacta perfis em $REMMINA_BACKUP_DIR
+  - restore : Lista e restaura um backup existente
+EOF
+            ;;
+        vpn)
+            cat <<EOF
+[Backup] VPNs do NetworkManager + Google Drive
+
+Ações:
+  - backup  : Exporta conexões VPN/WireGuard/OpenVPN para $VPN_BACKUP_DIR e envia via rclone
+  - restore : Baixa (se necessário) e restaura no NetworkManager
+EOF
+            ;;
+        stack)
+            cat <<EOF
+[Instalação] Stack Web completa (Debian/Ubuntu)
+
+O que instala/configura:
+  - Repositório PHP Sury + PHP $WEB_PHP_VER (fpm, mysql, xml, mbstring, curl, zip, gd, intl, redis)
+  - Nginx (vhost em $WEB_WWW_ROOT/default/public)
+  - MariaDB Server + criação de usuário admin
+  - Redis Server
+  - phpMyAdmin ($WEB_PMA_VER) em /phpmyadmin
+
+Também possui opção de remoção completa (purge).
+EOF
+            ;;
+        fzf)
+            cat <<EOF
+[Instalação] fzf (Fuzzy Finder)
+
+O que faz:
+  - Instala o pacote 'fzf' via apt
+  - Configura key-bindings e auto-completion no ~/.bashrc
+EOF
+            ;;
+        doctor)
+            cat <<EOF
+[Diagnóstico] Verifica o ambiente
+
+Checa:
+  - Symlinks em ~/Programas/bin e ~/.bash_aliases
+  - Atalho no menu (~/.local/share/applications/configs-pc-linux.desktop)
+  - PATH e arquivo config.env
+  - Dependências opcionais (fzf, rclone, ss-local, batcat, eza)
+EOF
+            ;;
+        config)
+            cat <<EOF
+[Configuração] $CONFIG_FILE
+
+Abre (ou cria a partir do template) o arquivo com IPs, portas,
+remotes do rclone, diretórios de backup e versão do PHP.
+EOF
+            ;;
+        sair)
+            echo "Fecha o menu do ctl."
+            ;;
+    esac
+}
+
 _ctl_menu() {
     ui_header "configs-pc-linux (ctl)"
 
     local items=(
-        "ss       — Shadowsocks Proxy (on/off/status)"
-        "remmina  — Remmina Profiles (backup/restore)"
-        "vpn      — NetworkManager VPN (backup/restore)"
-        "stack    — Web Stack (Nginx, PHP, MariaDB, Redis)"
-        "fzf      — Instalar fzf"
-        "doctor   — Diagnóstico do ambiente"
-        "config   — Editar config.env"
+        "ss       — [Proxy] Shadowsocks SOCKS5 (on/off/status)"
+        "remmina  — [Backup] Perfis do Remmina (backup/restore)"
+        "vpn      — [Backup] VPNs NetworkManager + GDrive"
+        "stack    — [Instalação] Stack Web (Nginx, PHP, MariaDB, Redis, phpMyAdmin)"
+        "fzf      — [Instalação] Instala e configura o fzf no bash"
+        "doctor   — [Diagnóstico] Verifica ambiente, links e dependências"
+        "config   — [Configuração] Edita config.env"
     )
 
     while true; do
         local choice=""
         if has_cmd fzf; then
-            choice=$(printf "%s\n" "${items[@]}" "sair     — Fechar menu" | fzf --height=40% --reverse --prompt="ctl> " || true)
+            choice=$(printf "%s\n" "${items[@]}" "sair     — Fechar menu" | \
+                fzf --height=60% --reverse --prompt="ctl> " \
+                    --preview="$_SELF_PATH describe {1}" \
+                    --preview-window=right:50%:wrap || true)
             choice="${choice%% *}"
         else
             ui_menu "Menu Principal" "${items[@]}"
@@ -159,6 +241,7 @@ main() {
 
     case "$cmd" in
         -h|--help|help) _ctl_usage ;;
+        describe)       _ctl_describe "${1:-}" ;;
         doctor)         _ctl_doctor ;;
         config)         _ctl_config ;;
         ss|remmina|vpn|stack|fzf)
