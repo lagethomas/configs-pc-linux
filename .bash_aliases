@@ -1,4 +1,4 @@
-## Meus aliases - Configurações de sistema e produtividade. Criar arquivo .bash_aliases
+## Meus aliases - Configurações de sistema e produtividade
 
 # Exibe o arquivo de aliases formatado como um manual colorido
 alias ajuda='batcat --language=bash --paging=never ~/.bash_aliases'
@@ -36,11 +36,8 @@ alias ports='sudo ss -tulanp'
 # Lista o ID (PID) e o nome de processos ativos que coincidem com a busca
 alias pg='pgrep -l'
 
-# Shadow Sockets
-alias ss='/home/$USER/bin/ss.sh'
-
-# Remmina Manager
-alias rmn='/home/$USER/bin/remmina_manager.sh'
-
-# VPN Backup Sistema Linux com NetworkManager.
-alias vpn='/home/$USER/bin/vpn-backup-restore.sh'
+# Atalhos para o mega script (ctl)
+alias ss='ctl ss'
+alias rmn='ctl remmina'
+alias vpn='ctl vpn'
+alias stack='ctl stack'

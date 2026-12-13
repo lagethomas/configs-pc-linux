@@ -1,0 +1,175 @@
+#!/bin/bash
+# bin/ctl - CLI unificado e menu interativo (mega script) do configs-pc-linux
+
+set -uo pipefail
+
+_SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+_BIN_DIR="$(dirname "$_SELF_PATH")"
+_REPO_ROOT="$(cd "$_BIN_DIR/.." && pwd)"
+
+# shellcheck source=core/init.sh
+source "$_REPO_ROOT/core/init.sh"
+
+_ctl_usage() {
+    cat <<EOF
+${C_BOLD}ctl${C_RESET} — Central de automação Linux (${C_DIM}$REPO_ROOT${C_RESET})
+
+${C_BOLD}Uso:${C_RESET}
+  ctl                       Abre o menu interativo
+  ctl <modulo> [args...]    Executa um módulo diretamente
+
+${C_BOLD}Módulos:${C_RESET}
+  ${C_CYAN}ss${C_RESET} [on|off|status]        Gerencia proxy Shadowsocks (SOCKS5 + sistema)
+  ${C_CYAN}remmina${C_RESET} [backup|restore]  Backup/Restore de perfis do Remmina
+  ${C_CYAN}vpn${C_RESET} [backup|restore]      Backup/Restore de VPNs NetworkManager + GDrive
+  ${C_CYAN}stack${C_RESET} [install|remove]    Instala/Remove Stack Web (Nginx, PHP, MariaDB, Redis)
+  ${C_CYAN}fzf${C_RESET} [install]             Instala e configura o fzf no bash
+
+${C_BOLD}Utilitários:${C_RESET}
+  ${C_CYAN}doctor${C_RESET}                    Verifica ambiente, symlinks, PATH e dependências
+  ${C_CYAN}config${C_RESET}                    Exibe ou edita ~/.config/configs-pc-linux/config.env
+  ${C_CYAN}help${C_RESET}                      Mostra esta ajuda
+EOF
+}
+
+_ctl_doctor() {
+    ui_header "Diagnóstico do Ambiente"
+
+    local bin_ctl="$HOME/Programas/bin/ctl"
+    if [[ -L "$bin_ctl" ]]; then
+        log_ok "ctl symlink: $bin_ctl -> $(readlink -f "$bin_ctl")"
+    else
+        log_warn "ctl não está linkado em $bin_ctl (rode ./install.sh)"
+    fi
+
+    if [[ -L "$HOME/.bash_aliases" ]]; then
+        log_ok "aliases symlink: ~/.bash_aliases -> $(readlink -f "$HOME/.bash_aliases")"
+    else
+        log_warn "~/.bash_aliases não é symlink para o repositório"
+    fi
+
+    if [[ -f "$HOME/.local/share/applications/configs-pc-linux.desktop" ]]; then
+        log_ok "Atalho no menu: ~/.local/share/applications/configs-pc-linux.desktop"
+    else
+        log_warn "Atalho no menu não encontrado (rode ./install.sh)"
+    fi
+
+    if [[ ":$PATH:" == *":$HOME/Programas/bin:"* ]]; then
+        log_ok "\$HOME/Programas/bin está no PATH"
+    else
+        log_warn "\$HOME/Programas/bin NÃO está no PATH"
+    fi
+
+    if [[ -f "$CONFIG_FILE" ]]; then
+        log_ok "Config carregada: $CONFIG_FILE"
+    else
+        log_warn "Config não encontrada em $CONFIG_FILE (usando padrões)"
+    fi
+
+    ui_section "Dependências opcionais"
+    local dep
+    for dep in fzf rclone ss-local batcat eza; do
+        if has_cmd "$dep"; then
+            log_ok "$dep disponível"
+        else
+            log_info "$dep não instalado"
+        fi
+    done
+    ui_section_end
+}
+
+_ctl_config() {
+    if [[ ! -f "$CONFIG_FILE" ]]; then
+        ensure_dir "$CONFIG_DIR"
+        cp "$REPO_ROOT/config.example.env" "$CONFIG_FILE"
+        log_ok "Criado $CONFIG_FILE a partir do template."
+    fi
+
+    local editor="${EDITOR:-nano}"
+    if has_cmd "$editor" && [[ -t 0 ]]; then
+        "$editor" "$CONFIG_FILE"
+    else
+        cat "$CONFIG_FILE"
+    fi
+}
+
+_ctl_run_module() {
+    local mod="$1"
+    shift
+    local mod_file="$REPO_ROOT/modules/${mod}.sh"
+    if [[ ! -f "$mod_file" ]]; then
+        log_err "Módulo desconhecido: '$mod'"
+        _ctl_usage
+        return 1
+    fi
+    # shellcheck source=/dev/null
+    source "$mod_file"
+    "mod_${mod}" "$@"
+}
+
+_ctl_menu() {
+    ui_header "configs-pc-linux (ctl)"
+
+    local items=(
+        "ss       — Shadowsocks Proxy (on/off/status)"
+        "remmina  — Remmina Profiles (backup/restore)"
+        "vpn      — NetworkManager VPN (backup/restore)"
+        "stack    — Web Stack (Nginx, PHP, MariaDB, Redis)"
+        "fzf      — Instalar fzf"
+        "doctor   — Diagnóstico do ambiente"
+        "config   — Editar config.env"
+    )
+
+    while true; do
+        local choice=""
+        if has_cmd fzf; then
+            choice=$(printf "%s\n" "${items[@]}" "sair     — Fechar menu" | fzf --height=40% --reverse --prompt="ctl> " || true)
+            choice="${choice%% *}"
+        else
+            ui_menu "Menu Principal" "${items[@]}"
+            case "$MENU_CHOICE" in
+                1) choice="ss" ;;
+                2) choice="remmina" ;;
+                3) choice="vpn" ;;
+                4) choice="stack" ;;
+                5) choice="fzf" ;;
+                6) choice="doctor" ;;
+                7) choice="config" ;;
+                0) choice="sair" ;;
+                *) log_err "Opção inválida."; continue ;;
+            esac
+        fi
+
+        case "$choice" in
+            ss|remmina|vpn|stack|fzf) _ctl_run_module "$choice" ;;
+            doctor) _ctl_doctor ;;
+            config) _ctl_config ;;
+            sair|"") return 0 ;;
+        esac
+    done
+}
+
+main() {
+    local cmd="${1:-}"
+    if [[ -z "$cmd" ]]; then
+        _ctl_menu
+        return $?
+    fi
+    shift
+
+    case "$cmd" in
+        -h|--help|help) _ctl_usage ;;
+        doctor)         _ctl_doctor ;;
+        config)         _ctl_config ;;
+        ss|remmina|vpn|stack|fzf)
+            _ctl_run_module "$cmd" "$@"
+            ;;
+        *)
+            log_err "Comando inválido: '$cmd'"
+            _ctl_usage
+            return 1
+            ;;
+    esac
+}
+
+main "$@"
